@@ -1,6 +1,7 @@
 import { EditorView, basicSetup } from "codemirror";
 import { python } from "@codemirror/lang-python";
 import { oneDark } from "@codemirror/theme-one-dark";
+import { decodeShareHash, encodeShareHash } from "./share-link.js";
 import "./style.css";
 
 const example = `# Натисни Run и въведи име в конзолата.
@@ -13,7 +14,6 @@ name = input("Как се казваш? ")
 print(greet(name))
 `;
 const encoder = new TextEncoder();
-const maxShareLength = 32_000;
 const maxInputBytes = 16_384;
 const get = (id) => document.getElementById(id);
 const run = get("run");
@@ -32,6 +32,14 @@ const cursorPosition = get("cursor-position");
 let activeWorker;
 let inputBuffer;
 let isolationReady = false;
+let loadingShare = false;
+let sharing = false;
+let shareLoadId = 0;
+
+function updateButtons() {
+  run.disabled = !isolationReady || Boolean(activeWorker) || loadingShare;
+  shareButton.disabled = loadingShare || sharing;
+}
 
 function setStatus(label, state) {
   status.textContent = label;
@@ -48,25 +56,8 @@ function showShare(open) {
   shareButton.setAttribute("aria-expanded", String(open));
 }
 
-function sharedCode() {
-  const fragment = location.hash.slice(1);
-  if (!fragment.startsWith("py=")) return example;
-  const payload = fragment.slice(3);
-  try {
-    if (payload.length > maxShareLength || !/^[\w-]*$/.test(payload)) {
-      throw new Error("Invalid link");
-    }
-    const bytes = Uint8Array.from(atob(payload.replaceAll("-", "+").replaceAll("_", "/")),
-      (character) => character.charCodeAt(0));
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    notice.textContent = "Линкът към кода е невалиден. Зареден е примерният код.";
-    return example;
-  }
-}
-
 const editor = new EditorView({
-  doc: sharedCode(),
+  doc: example,
   extensions: [
     basicSetup, python(), oneDark,
     EditorView.contentAttributes.of({ "aria-label": "Python редактор" }),
@@ -80,11 +71,32 @@ const editor = new EditorView({
   parent: get("editor"),
 });
 
-window.addEventListener("hashchange", () => {
+async function loadSharedCode() {
+  const loadId = ++shareLoadId;
+  loadingShare = true;
+  editor.dom.inert = true;
+  updateButtons();
   notice.textContent = "";
   showShare(false);
-  editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: sharedCode() } });
-});
+  let code = example;
+  let invalid = false;
+  try {
+    code = await decodeShareHash(location.hash) ?? example;
+  } catch {
+    invalid = true;
+  }
+  if (loadId !== shareLoadId) return;
+  if (invalid) notice.textContent = "Линкът към кода е невалиден. Зареден е примерният код.";
+  if (code !== editor.state.doc.toString()) {
+    editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: code } });
+  }
+  editor.dom.inert = false;
+  loadingShare = false;
+  updateButtons();
+}
+
+window.addEventListener("hashchange", loadSharedCode);
+loadSharedCode();
 
 shareButton.addEventListener("click", async () => {
   notice.textContent = "";
@@ -92,16 +104,28 @@ shareButton.addEventListener("click", async () => {
     showShare(false);
     return;
   }
-  const bytes = encoder.encode(editor.state.doc.toString());
-  if (bytes.length > maxShareLength * 3 / 4) {
-    notice.textContent = "Кодът е твърде дълъг за споделяне чрез линк.";
+  const loadId = shareLoadId;
+  sharing = true;
+  updateButtons();
+  let hash;
+  try {
+    hash = await encodeShareHash(editor.state.doc.toString());
+  } catch {
+    if (loadId === shareLoadId) notice.textContent = "Линкът не можа да се създаде. Опитай отново.";
+    return;
+  } finally {
+    sharing = false;
+    updateButtons();
+  }
+  if (loadId !== shareLoadId) return;
+  if (hash === null) {
+    notice.textContent = "Кодът е твърде дълъг за споделяне чрез линк дори след компресиране.";
     return;
   }
-  const payload = btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
   const url = new URL(location.href);
-  url.hash = "py=" + payload;
+  url.hash = hash;
   shareUrl.value = url.href;
+  shareFeedback.textContent = "";
   showShare(true);
   const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
   const localMessage = isLocal ? " Адресът е локален. За споделяне използвай публикувания сайт." : "";
@@ -159,12 +183,12 @@ function finish(label, state) {
   inputBuffer = undefined;
   form.hidden = true;
   stop.disabled = true;
-  run.disabled = !isolationReady;
+  updateButtons();
   setStatus(label, state);
 }
 
 run.addEventListener("click", () => {
-  if (!isolationReady || activeWorker) return;
+  if (!isolationReady || activeWorker || loadingShare) return;
   flushOutput();
   showOutput();
   output.replaceChildren();
@@ -262,7 +286,7 @@ async function prepareConsole() {
     throw new Error("Интерактивната конзола изисква HTTPS или localhost и поддръжка на Service Worker.");
   }
   isolationReady = true;
-  run.disabled = false;
+  updateButtons();
   setStatus("Готово", "ready");
 }
 
