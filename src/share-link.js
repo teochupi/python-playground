@@ -1,32 +1,40 @@
+import { maxSnippetBytes, snippetIdPattern } from "../shared/share-policy.js";
+
 const maxPayloadLength = 32_000;
-const maxSourceBytes = 256 * 1024;
+const maxLegacySourceBytes = 256 * 1024;
 const rawPrefix = "#py=";
 const compressedPrefix = "#z=";
+const storedPrefix = "#s=";
+const shareApi = import.meta.env.VITE_SHARE_API ?? "http://127.0.0.1:8787";
 const encoder = new TextEncoder();
-
-function toBase64Url(bytes) {
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-}
 
 export async function encodeShareHash(source) {
   const bytes = encoder.encode(source);
-  if (bytes.length > maxSourceBytes) return null;
-
-  const raw = bytes.length <= maxPayloadLength * 3 / 4
-    ? rawPrefix + toBase64Url(bytes)
-    : null;
-  if (typeof CompressionStream === "undefined") return raw;
-
-  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
-  const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
-  if (compressed.length > maxPayloadLength * 3 / 4) return raw;
-
-  const hash = compressedPrefix + toBase64Url(compressed);
-  return raw && raw.length <= hash.length ? raw : hash;
+  if (bytes.length > maxSnippetBytes) return null;
+  const response = await fetch(shareApi + "/snippets", {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=UTF-8" },
+    body: bytes,
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (response.status === 413) return null;
+  if (response.status === 429) throw new Error("Too many shares", { cause: 429 });
+  if (!response.ok) throw new Error("Could not save snippet");
+  const { id } = await response.json();
+  if (typeof id !== "string" || !snippetIdPattern.test(id)) throw new Error("Invalid snippet ID");
+  return storedPrefix + id;
 }
 
-export async function decodeShareHash(hash) {
+export async function decodeShareHash(hash, signal) {
+  if (hash.startsWith(storedPrefix)) {
+    const id = hash.slice(storedPrefix.length);
+    if (!snippetIdPattern.test(id)) throw new Error("Invalid link", { cause: 404 });
+    const response = await fetch(shareApi + "/snippets/" + id, { signal });
+    if (response.status === 404) throw new Error("Snippet not found", { cause: 404 });
+    if (!response.ok) throw new Error("Could not load snippet");
+    const bytes = await response.arrayBuffer();
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  }
   const compressed = hash.startsWith(compressedPrefix);
   if (!compressed && !hash.startsWith(rawPrefix)) return null;
 
@@ -48,7 +56,7 @@ export async function decodeShareHash(hash) {
       const { done, value } = await reader.read();
       if (done) return source + decoder.decode();
       size += value.byteLength;
-      if (size > maxSourceBytes) throw new Error("Shared code exceeds size limit");
+      if (size > maxLegacySourceBytes) throw new Error("Shared code exceeds size limit");
       source += decoder.decode(value, { stream: true });
     }
   } finally {

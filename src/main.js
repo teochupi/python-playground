@@ -35,6 +35,7 @@ let isolationReady = false;
 let loadingShare = false;
 let sharing = false;
 let shareLoadId = 0;
+let shareLoadController;
 
 function updateButtons() {
   run.disabled = !isolationReady || Boolean(activeWorker) || loadingShare;
@@ -73,20 +74,35 @@ const editor = new EditorView({
 
 async function loadSharedCode() {
   const loadId = ++shareLoadId;
+  shareLoadController?.abort();
+  const controller = new AbortController();
+  shareLoadController = controller;
+  const hash = location.hash;
+  const storedShare = hash.startsWith("#s=");
   loadingShare = true;
   editor.dom.inert = true;
   updateButtons();
-  notice.textContent = "";
+  notice.textContent = storedShare ? "Зареждане на споделения код…" : "";
   showShare(false);
   let code = example;
-  let invalid = false;
+  let message = "";
+  const timeout = setTimeout(() => controller.abort(), 15_000);
   try {
-    code = await decodeShareHash(location.hash) ?? example;
-  } catch {
-    invalid = true;
+    code = await decodeShareHash(hash, controller.signal) ?? example;
+  } catch (error) {
+    if (storedShare) {
+      code = "";
+      message = error.cause === 404
+        ? "Няма записан код за този линк."
+        : "Споделеният код не можа да се зареди. Презареди страницата, за да опиташ отново.";
+    } else {
+      message = "Линкът към кода е невалиден. Зареден е примерният код.";
+    }
+  } finally {
+    clearTimeout(timeout);
   }
   if (loadId !== shareLoadId) return;
-  if (invalid) notice.textContent = "Линкът към кода е невалиден. Зареден е примерният код.";
+  notice.textContent = message;
   if (code !== editor.state.doc.toString()) {
     editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: code } });
   }
@@ -107,11 +123,16 @@ shareButton.addEventListener("click", async () => {
   const loadId = shareLoadId;
   sharing = true;
   updateButtons();
+  notice.textContent = "Записване на кода…";
   let hash;
   try {
     hash = await encodeShareHash(editor.state.doc.toString());
-  } catch {
-    if (loadId === shareLoadId) notice.textContent = "Линкът не можа да се създаде. Опитай отново.";
+  } catch (error) {
+    if (loadId === shareLoadId) {
+      notice.textContent = error.cause === 429
+        ? "Изчакай малко, преди да създадеш нов линк."
+        : "Кодът не можа да се запише. Опитай отново.";
+    }
     return;
   } finally {
     sharing = false;
@@ -119,16 +140,19 @@ shareButton.addEventListener("click", async () => {
   }
   if (loadId !== shareLoadId) return;
   if (hash === null) {
-    notice.textContent = "Кодът е твърде дълъг за споделяне чрез линк дори след компресиране.";
+    notice.textContent = "Кодът надхвърля лимита от 1 MiB за споделяне.";
     return;
   }
+  notice.textContent = "";
   const url = new URL(location.href);
   url.hash = hash;
   shareUrl.value = url.href;
   shareFeedback.textContent = "";
   showShare(true);
   const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
-  const localMessage = isLocal ? " Адресът е локален. За споделяне използвай публикувания сайт." : "";
+  const localMessage = isLocal
+    ? " Адресът е локален. За споделяне използвай публикувания сайт."
+    : " Всеки с линка може да види записания код.";
   try {
     await navigator.clipboard.writeText(url.href);
     shareFeedback.textContent = "Линкът е копиран." + localMessage;
