@@ -40,7 +40,7 @@ main {
 h1, h2, p { margin: 0; }
 h1 { gap: 11px; font-size: clamp(17px, 2.4vw, 24px); letter-spacing: -.035em; }
 h2 { gap: 9px; font-size: 13px; font-weight: 650; }
-.mark, .empty-icon {
+.mark {
   display: grid;
   place-items: center;
   border-radius: 12px;
@@ -219,21 +219,6 @@ kbd {
 #debug-values dt { color: var(--accent); }
 
 .console-body { display: flex; background: #12151e; }
-.console-empty {
-  align-self: center;
-  width: 100%;
-  padding: 20px;
-  text-align: center;
-  color: var(--muted);
-}
-.empty-icon {
-  width: 52px;
-  height: 48px;
-  margin: 0 auto 13px;
-  border: 1px solid #33334c;
-  background: #212337;
-  font: 600 21px var(--mono);
-}
 #output {
   flex: 1;
   min-width: 0;

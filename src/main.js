@@ -7,15 +7,6 @@ import {
 } from "./debug-editor.js";
 import "./style.css";
 
-const example = `# Натисни Run и въведи име в конзолата.
-
-def greet(name):
-    return f"Здравей, {name}!"
-
-
-name = input("Как се казваш? ")
-print(greet(name))
-`;
 const encoder = new TextEncoder();
 const maxInputBytes = 16_384;
 const get = (id) => document.getElementById(id);
@@ -30,7 +21,6 @@ const debugValues = get("debug-values");
 const stop = get("stop");
 const status = get("status");
 const output = get("output");
-const emptyConsole = get("console-empty");
 const form = get("stdin");
 const answer = get("answer");
 const notice = get("notice");
@@ -66,18 +56,12 @@ function setStatus(label, state) {
   status.dataset.state = state;
 }
 
-function showOutput() {
-  emptyConsole.hidden = true;
-  output.hidden = false;
-}
-
 function showShare(open) {
   shareResult.hidden = !open;
   shareButton.setAttribute("aria-expanded", String(open));
 }
 
 const editor = new EditorView({
-  doc: example,
   extensions: [
     debugEditorExtensions, basicSetup, python(), oneDark,
     EditorView.contentAttributes.of({ "aria-label": "Python редактор" }),
@@ -104,21 +88,20 @@ async function loadSharedCode() {
   updateButtons();
   notice.textContent = storedShare ? "Зареждане на споделения код…" : "";
   showShare(false);
-  let code = example;
+  let code = "";
   let message = "";
   const timeout = setTimeout(() => controller.abort(), 15_000);
   try {
-    code = await decodeShareHash(hash, controller.signal) ?? example;
+    code = await decodeShareHash(hash, controller.signal) ?? "";
   } catch (error) {
     if (storedShare) {
-      code = "";
       if (error.cause === 404 || error.cause === 410) {
         message = "Линкът е изтекъл или не съществува";
       } else {
         message = "Споделеният код не можа да се зареди. Презареди страницата, за да опиташ отново.";
       }
     } else {
-      message = "Линкът към кода е невалиден. Зареден е примерният код.";
+      message = "Линкът към кода е невалиден.";
     }
   } finally {
     clearTimeout(timeout);
@@ -292,7 +275,6 @@ debugControls.addEventListener("click", event => {
 function startExecution(debugging) {
   if (!isolationReady || activeWorker || loadingShare) return;
   flushOutput();
-  showOutput();
   output.replaceChildren();
   notice.textContent = "";
   answer.value = "";
@@ -411,6 +393,5 @@ async function prepareConsole() {
 document.documentElement.dataset.appReady = "true";
 prepareConsole().catch((error) => {
   setStatus("Конзолата е недостъпна", "error");
-  showOutput();
   output.textContent = error.message;
 });
