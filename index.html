@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="bg">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0e1016">
+    <title>Python Playground</title>
+    <style>
+      [hidden] { display: none !important; }
+      html { background: #0e1016; color: #eef0fa; font-family: system-ui, sans-serif; }
+      #local-help {
+        max-width: 520px; margin: 12vh auto 0; padding: 28px;
+        background: #171a24; border: 1px solid #2b3040; border-radius: 18px;
+        line-height: 1.65;
+      }
+      #local-help h1 { margin-top: 0; }
+      #local-help a { color: #c1b6ff; }
+    </style>
+  </head>
+  <body>
+    <div id="local-help" hidden>
+      <h1>Python Playground</h1>
+      <p>Това е уеб приложение. Стартирай <strong>Start Playground.bat</strong> от папката <strong>python-playground</strong>. То ще отвори редактора в браузъра.</p>
+      <p>Ако сървърът вече работи, <a href="http://127.0.0.1:5173/">отвори редактора</a>.</p>
+    </div>
+    <main id="app">
+      <header class="topbar">
+        <h1>
+          <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 7 5 5-5 5m8 0h6"/></svg></span>
+          Python Playground
+        </h1>
+        <div class="actions">
+          <button id="share" type="button" aria-controls="share-result" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m10 13 4-4m-6 7-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m5 0 1-1a3.5 3.5 0 0 1 5 5l-4 4a3.5 3.5 0 0 1-5 0" transform="rotate(-8 12 12)"/></svg>
+            Сподели
+          </button>
+          <button id="stop" type="button" aria-label="Stop" title="Спри изпълнението" disabled><span class="stop-icon" aria-hidden="true"></span><span class="stop-label">Stop</span></button>
+          <button id="run" class="primary" type="button" title="Ctrl+Enter" aria-keyshortcuts="Control+Enter Meta+Enter" disabled><span class="play-icon" aria-hidden="true"></span>Run</button>
+        </div>
+        <div id="share-result" class="share-result" hidden>
+          <label for="share-url">Линк към кода</label>
+          <input id="share-url" readonly>
+          <p id="share-feedback" role="status"></p>
+        </div>
+      </header>
+      <div class="workspace">
+        <section class="panel" aria-labelledby="file-title">
+          <div class="panel-heading file-heading">
+            <h2 id="file-title"><span class="file-icon" aria-hidden="true">py</span> main.py</h2>
+          </div>
+          <div id="editor"></div>
+          <footer class="panel-footer">
+            <span>Python</span>
+            <span id="cursor-position">Ред 1, кол. 1</span>
+          </footer>
+        </section>
+        <section class="panel" aria-labelledby="console-title">
+          <div class="panel-heading">
+            <h2 id="console-title"><span class="console-icon" aria-hidden="true">&gt;_</span> Конзола</h2>
+            <span id="status" role="status" data-state="loading">Зареждане…</span>
+          </div>
+          <div class="console-body">
+            <div id="console-empty" class="console-empty">
+              <span class="empty-icon" aria-hidden="true">&gt;_</span>
+              <p>Натисни Run, за да изпълниш кода.</p>
+            </div>
+            <pre id="output" role="log" aria-label="Изход от програмата" tabindex="0" hidden></pre>
+          </div>
+          <form id="stdin" hidden>
+            <label for="answer" aria-hidden="true">❯</label>
+            <input id="answer" aria-label="Вход за Python" placeholder="Въведи отговор…" autocomplete="off" spellcheck="false">
+            <button type="submit">Изпрати</button>
+          </form>
+          <footer class="panel-footer">
+            <span>Изпълнение в браузъра</span>
+            <span class="shortcut"><kbd>Ctrl</kbd> <kbd>Enter</kbd></span>
+          </footer>
+        </section>
+      </div>
+      <p id="notice" role="status"></p>
+    </main>
+    <script>
+      if (location.protocol === "file:") {
+        document.getElementById("app").hidden = true;
+        document.getElementById("local-help").hidden = false;
+      } else {
+        setTimeout(() => {
+          if (document.documentElement.dataset.appReady) return;
+          const status = document.getElementById("status");
+          status.textContent = "Грешка при зареждане";
+          status.dataset.state = "error";
+          document.getElementById("notice").textContent = "Презареди страницата. За локално стартиране използвай Start Playground.bat.";
+        }, 8000);
+      }
+    </script>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
