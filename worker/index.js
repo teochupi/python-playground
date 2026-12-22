@@ -90,14 +90,20 @@ async function handle(request, env) {
   const id = pathname.slice("/snippets/".length);
   if (request.method === "GET" && pathname.startsWith("/snippets/") && snippetIdPattern.test(id)) {
     const row = await env.DB.prepare(
-      "SELECT expires_at, CASE WHEN expires_at IS NULL OR expires_at > ? THEN code END AS code FROM snippets WHERE id = ?",
-    ).bind(Date.now(), id).first();
+      "SELECT code FROM snippets WHERE id = ? AND (expires_at IS NULL OR expires_at > ?)",
+    ).bind(id, Date.now()).first();
     if (!row) return error(404);
-    if (row.code === null) return error(410);
     headers.set("Content-Type", "text/plain; charset=utf-8");
     return new Response(row.code, { headers });
   }
   return error(404);
 }
 
-export default { fetch: handle };
+async function removeExpiredSnippets(controller, env) {
+  const result = await env.DB.prepare(
+    "DELETE FROM snippets WHERE expires_at <= ?",
+  ).bind(controller.scheduledTime).run();
+  console.log("Expired snippets deleted:", result.meta.changes);
+}
+
+export default { fetch: handle, scheduled: removeExpiredSnippets };

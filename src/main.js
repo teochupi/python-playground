@@ -98,10 +98,8 @@ async function loadSharedCode() {
   } catch (error) {
     if (storedShare) {
       code = "";
-      if (error.cause === 410) {
-        message = "Срокът на този линк е изтекъл.";
-      } else if (error.cause === 404) {
-        message = "Няма записан код за този линк.";
+      if (error.cause === 404 || error.cause === 410) {
+        message = "Линкът е изтекъл или не съществува";
       } else {
         message = "Споделеният код не можа да се зареди. Презареди страницата, за да опиташ отново.";
       }
