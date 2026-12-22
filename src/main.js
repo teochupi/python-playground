@@ -2,6 +2,9 @@ import { EditorView, basicSetup } from "codemirror";
 import { python } from "@codemirror/lang-python";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { decodeShareHash, encodeShareHash } from "./share-link.js";
+import {
+  breakpointLines, clearBreakpoints, debugEditorExtensions, lockDebugEditor, updateDebugSnapshot,
+} from "./debug-editor.js";
 import "./style.css";
 
 const example = `# Натисни Run и въведи име в конзолата.
@@ -17,6 +20,13 @@ const encoder = new TextEncoder();
 const maxInputBytes = 16_384;
 const get = (id) => document.getElementById(id);
 const run = get("run");
+const debugButton = get("debug");
+const debugControls = get("debug-controls");
+const debugCommands = debugControls.querySelectorAll("button");
+const variablesPanel = get("variables");
+const variablesEmpty = get("variables-empty");
+const debugScope = get("debug-scope");
+const debugValues = get("debug-values");
 const stop = get("stop");
 const status = get("status");
 const output = get("output");
@@ -35,6 +45,8 @@ const shareFeedback = get("share-feedback");
 const cursorPosition = get("cursor-position");
 let activeWorker;
 let inputBuffer;
+let debugCommand;
+let debugPaused = false;
 let isolationReady = false;
 let loadingShare = false;
 let sharing = false;
@@ -43,6 +55,7 @@ let shareLoadController;
 
 function updateButtons() {
   run.disabled = !isolationReady || Boolean(activeWorker) || loadingShare;
+  debugButton.disabled = run.disabled;
   shareButton.disabled = loadingShare || sharing;
   createShare.disabled = loadingShare || sharing;
   shareExpiration.disabled = sharing;
@@ -66,7 +79,7 @@ function showShare(open) {
 const editor = new EditorView({
   doc: example,
   extensions: [
-    basicSetup, python(), oneDark,
+    debugEditorExtensions, basicSetup, python(), oneDark,
     EditorView.contentAttributes.of({ "aria-label": "Python редактор" }),
     EditorView.updateListener.of(({ state, selectionSet, docChanged }) => {
       if (!selectionSet && !docChanged) return;
@@ -86,6 +99,7 @@ async function loadSharedCode() {
   const hash = location.hash;
   const storedShare = hash.startsWith("#s=");
   loadingShare = true;
+  if (debugCommand) finish("Спряно", "stopped");
   editor.dom.inert = true;
   updateButtons();
   notice.textContent = storedShare ? "Зареждане на споделения код…" : "";
@@ -112,7 +126,10 @@ async function loadSharedCode() {
   if (loadId !== shareLoadId) return;
   notice.textContent = message;
   if (code !== editor.state.doc.toString()) {
-    editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: code } });
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: code },
+      effects: clearBreakpoints.of(null),
+    });
   }
   editor.dom.inert = false;
   loadingShare = false;
@@ -221,28 +238,82 @@ function finish(label, state) {
   activeWorker?.terminate();
   activeWorker = undefined;
   inputBuffer = undefined;
+  if (debugCommand) {
+    debugCommand = undefined;
+    setDebugRunning();
+    lockDebugEditor(editor, false);
+  }
   form.hidden = true;
   stop.disabled = true;
   updateButtons();
   setStatus(label, state);
 }
 
-run.addEventListener("click", () => {
+function setDebugRunning() {
+  debugPaused = false;
+  for (const button of debugCommands) button.disabled = true;
+  updateDebugSnapshot(editor, null);
+  debugScope.textContent = "";
+  debugValues.replaceChildren();
+  debugValues.hidden = true;
+  variablesEmpty.textContent = "Променливите се показват при пауза.";
+  variablesEmpty.hidden = false;
+}
+
+function showDebugPause(line, scope, variables) {
+  debugPaused = true;
+  for (const button of debugCommands) button.disabled = false;
+  updateDebugSnapshot(editor, line, scope, variables);
+  setStatus(`Пауза · ред ${line}`, "waiting");
+  debugScope.textContent = scope === "<module>" ? "main.py" : scope;
+  debugValues.replaceChildren(...variables.map(([name, value]) => {
+    const row = document.createElement("div");
+    const term = document.createElement("dt");
+    const description = document.createElement("dd");
+    term.textContent = name;
+    description.textContent = value;
+    row.append(term, description);
+    return row;
+  }));
+  debugValues.hidden = variables.length === 0;
+  variablesEmpty.textContent = "В текущия обхват няма променливи.";
+  variablesEmpty.hidden = variables.length > 0;
+}
+
+debugControls.addEventListener("click", event => {
+  const command = event.target.closest("button")?.dataset.debugCommand;
+  if (!command || !debugCommand || !debugPaused) return;
+  setDebugRunning();
+  setStatus("Изпълнява се", "running");
+  Atomics.store(debugCommand, 0, Number(command));
+  Atomics.notify(debugCommand, 0);
+});
+
+function startExecution(debugging) {
   if (!isolationReady || activeWorker || loadingShare) return;
   flushOutput();
   showOutput();
   output.replaceChildren();
   notice.textContent = "";
   answer.value = "";
-  run.disabled = true;
+  debugControls.hidden = !debugging;
+  variablesPanel.hidden = !debugging;
+  if (debugging) setDebugRunning();
   stop.disabled = false;
   setStatus("Зареждане на Python…", "loading");
 
   try {
     const worker = new Worker(new URL("./python-worker.js", import.meta.url), { type: "module" });
     activeWorker = worker;
+    updateButtons();
     inputBuffer = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT + maxInputBytes);
-    worker.onmessage = ({ data: { type, text } }) => {
+    let debug;
+    if (debugging) {
+      debugCommand = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+      debug = { commandBuffer: debugCommand.buffer, breakpoints: breakpointLines(editor) };
+      lockDebugEditor(editor, true);
+    }
+    worker.onmessage = ({ data: { type, text, line, scope, variables } }) => {
       if (worker !== activeWorker) return;
       switch (type) {
         case "running":
@@ -258,6 +329,10 @@ run.addEventListener("click", () => {
           form.hidden = false;
           answer.focus();
           break;
+        case "paused":
+          flushOutput();
+          showDebugPause(line, scope, variables);
+          break;
         case "done":
           finish("Завършено", "ready");
           break;
@@ -272,12 +347,15 @@ run.addEventListener("click", () => {
       appendOutput(error.message || "Python средата не можа да се зареди.", "stderr");
       finish("Грешка", "error");
     };
-    worker.postMessage({ code: editor.state.doc.toString(), inputBuffer });
+    worker.postMessage({ code: editor.state.doc.toString(), inputBuffer, debug });
   } catch (error) {
     appendOutput(String(error), "stderr");
     finish("Грешка", "error");
   }
-});
+}
+
+run.addEventListener("click", () => startExecution(false));
+debugButton.addEventListener("click", () => startExecution(true));
 
 stop.addEventListener("click", () => {
   if (!activeWorker) return;

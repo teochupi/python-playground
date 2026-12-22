@@ -1,7 +1,9 @@
+import debuggerSource from "./python-debugger.py?raw";
+
 const runtimeUrl = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
 const outputLimit = 200_000;
 
-self.onmessage = async ({ data: { code, inputBuffer } }) => {
+self.onmessage = async ({ data: { code, inputBuffer, debug } }) => {
   try {
     const { loadPyodide } = await import(/* @vite-ignore */ runtimeUrl + "pyodide.mjs");
     const python = await loadPyodide({ indexURL: runtimeUrl });
@@ -42,8 +44,31 @@ self.onmessage = async ({ data: { code, inputBuffer } }) => {
     });
 
     self.postMessage({ type: "running" });
-    const result = await python.runPythonAsync(code, { filename: "main.py" });
-    result?.destroy?.();
+    if (debug) {
+      const command = new Int32Array(debug.commandBuffer);
+      python.registerJsModule("playground_debug", {
+        get_breakpoints: () => JSON.stringify(debug.breakpoints),
+        get_source: () => code,
+        pause(line, scope, variables) {
+          Atomics.store(command, 0, 0);
+          self.postMessage({ type: "paused", line, scope, variables: JSON.parse(variables) });
+          Atomics.wait(command, 0, 0);
+          return ["", "continue", "stepInto", "stepOver"][Atomics.load(command, 0)];
+        },
+      });
+      // Separate setup globals keep debugger helpers out of the user's code and locals.
+      const setupGlobals = python.runPython("dict()");
+      try {
+        setupGlobals.set("user_globals", python.globals);
+        python.runPython(debuggerSource, { globals: setupGlobals, filename: "<playground-debugger>" });
+        await python.runPythonAsync("await execute()", { globals: setupGlobals });
+      } finally {
+        setupGlobals.destroy();
+      }
+    } else {
+      const result = await python.runPythonAsync(code, { filename: "main.py" });
+      result?.destroy?.();
+    }
     self.postMessage({ type: "done" });
   } catch (error) {
     self.postMessage({ type: "failed", text: String(error) });

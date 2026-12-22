@@ -35,6 +35,10 @@
             Сподели
           </button>
           <button id="stop" type="button" aria-label="Stop" title="Спри изпълнението" disabled><span class="stop-icon" aria-hidden="true"></span><span class="stop-label">Stop</span></button>
+          <button id="debug" type="button" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="13" rx="5"/><path d="M12 12v8M9 7 7 4m8 3 2-3M7 11 4 9m3 6H3m14-4 3-2m-3 6h4"/></svg>
+            Debug
+          </button>
           <button id="run" class="primary" type="button" title="Ctrl+Enter" aria-keyshortcuts="Control+Enter Meta+Enter" disabled><span class="play-icon" aria-hidden="true"></span>Run</button>
         </div>
         <div id="share-result" class="share-result" hidden>
@@ -64,7 +68,7 @@
           </div>
           <div id="editor"></div>
           <footer class="panel-footer">
-            <span>Python</span>
+            <span class="breakpoint-hint" title="Щракни вляво от номера на реда или натисни F9">Python <span>·</span> <kbd>F9</kbd> Точка</span>
             <span id="cursor-position">Ред 1, кол. 1</span>
           </footer>
         </section>
@@ -72,6 +76,11 @@
           <div class="panel-heading">
             <h2 id="console-title"><span class="console-icon" aria-hidden="true">&gt;_</span> Конзола</h2>
             <span id="status" role="status" data-state="loading">Зареждане…</span>
+          </div>
+          <div id="debug-controls" class="debug-controls" role="group" aria-label="Управление на дебъгера" hidden>
+            <button type="button" data-debug-command="1" disabled>Continue</button>
+            <button type="button" data-debug-command="2" disabled>Step Into</button>
+            <button type="button" data-debug-command="3" disabled>Step Over</button>
           </div>
           <div class="console-body">
             <div id="console-empty" class="console-empty">
@@ -85,6 +94,14 @@
             <input id="answer" aria-label="Вход за Python" placeholder="Въведи..." autocomplete="off" spellcheck="false">
             <button type="submit">Изпрати</button>
           </form>
+          <section id="variables" class="variables" aria-labelledby="variables-title" hidden>
+            <div class="variables-heading">
+              <h2 id="variables-title">Променливи</h2>
+              <span id="debug-scope"></span>
+            </div>
+            <p id="variables-empty">Променливите се показват при пауза.</p>
+            <dl id="debug-values" hidden></dl>
+          </section>
           <footer class="panel-footer">
             <span>Изпълнение в браузъра</span>
             <span class="shortcut"><kbd>Ctrl</kbd> <kbd>Enter</kbd></span>

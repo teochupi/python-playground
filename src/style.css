@@ -156,6 +156,67 @@ kbd {
 #editor .cm-content { padding-block: 17px; }
 #editor .cm-line { padding-left: 10px; }
 #editor .cm-editor.cm-focused { outline: none; }
+#editor .breakpoint-gutter { width: 18px; }
+#editor .breakpoint-gutter .cm-gutterElement { position: relative; cursor: pointer; }
+.breakpoint-gutter .cm-gutterElement::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 8px;
+  height: 8px;
+  border: 1px solid #ffa8ad;
+  border-radius: 50%;
+  opacity: 0;
+}
+.breakpoint-gutter .cm-gutterElement:hover::after { opacity: .65; }
+.breakpoint-gutter .cm-gutterElement.breakpoint-marker::after { background: #ffa8ad; opacity: 1; }
+#editor .cm-line.debug-paused-line {
+  background: #3c3323;
+  box-shadow: inset 2px 0 #ebcd89;
+}
+.debug-inline-values {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  margin-left: 14px;
+  vertical-align: baseline;
+  user-select: none;
+}
+.debug-inline-value {
+  max-width: 24ch;
+  overflow: hidden;
+  padding: 0 6px;
+  border: 1px solid #49425f;
+  border-radius: 4px;
+  background: #28243a;
+  color: #d3c7f5;
+  font: 11px/1.5 var(--mono);
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.breakpoint-hint span { padding-inline: 3px; }
+.debug-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.debug-controls button { min-height: 31px; padding-inline: 9px; font-size: 12px; }
+.variables { border-top: 1px solid var(--line); background: var(--surface); }
+.variables-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+}
+#debug-scope { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--accent); font: 12px var(--mono); }
+#variables-empty { padding: 0 14px 10px; color: var(--muted); font-size: 12px; }
+#debug-values { max-height: min(160px, 22vh); overflow: auto; margin: 0; padding: 0 14px 8px; }
+#debug-values div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 10px; padding: 3px 0; }
+#debug-values dt, #debug-values dd { margin: 0; font: 12px/1.5 var(--mono); overflow-wrap: anywhere; }
+#debug-values dt { color: var(--accent); }
 
 .console-body { display: flex; background: #12151e; }
 .console-empty {
