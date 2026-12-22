@@ -1,5 +1,12 @@
 import { maxSnippetBytes, snippetIdPattern } from "../shared/share-policy.js";
 
+const expirationDurations = new Map([
+  ["never", null],
+  ["hour", 60 * 60 * 1000],
+  ["day", 24 * 60 * 60 * 1000],
+  ["week", 7 * 24 * 60 * 60 * 1000],
+]);
+
 function isAllowedOrigin(origin, env) {
   return origin === env.SITE_ORIGIN || /^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/.test(origin ?? "");
 }
@@ -31,7 +38,7 @@ function newId() {
 }
 
 async function handle(request, env) {
-  const { pathname } = new URL(request.url);
+  const { pathname, searchParams } = new URL(request.url);
   const origin = request.headers.get("Origin");
   const allowedOrigin = isAllowedOrigin(origin, env);
   const headers = new Headers({
@@ -51,6 +58,8 @@ async function handle(request, env) {
 
   if (pathname === "/snippets" && request.method === "POST") {
     if (!allowedOrigin) return error(403);
+    const duration = expirationDurations.get(searchParams.get("expiration") ?? "never");
+    if (duration === undefined) return error(400);
     const type = request.headers.get("Content-Type")?.split(";")[0].trim();
     if (type !== "text/plain") return error(415);
     const { success } = await env.WRITE_LIMIT.limit({
@@ -65,11 +74,12 @@ async function handle(request, env) {
       return error(400);
     }
     if (source === null) return error(413);
+    const expiresAt = duration === null ? null : Date.now() + duration;
     for (let attempt = 0; attempt < 3; attempt++) {
       const id = newId();
       const result = await env.DB.prepare(
-        "INSERT INTO snippets (id, code) VALUES (?, ?) ON CONFLICT(id) DO NOTHING",
-      ).bind(id, source).run();
+        "INSERT INTO snippets (id, code, expires_at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING",
+      ).bind(id, source, expiresAt).run();
       if (result.meta.changes === 1) {
         return Response.json({ id }, { status: 201, headers });
       }
@@ -79,8 +89,11 @@ async function handle(request, env) {
 
   const id = pathname.slice("/snippets/".length);
   if (request.method === "GET" && pathname.startsWith("/snippets/") && snippetIdPattern.test(id)) {
-    const row = await env.DB.prepare("SELECT code FROM snippets WHERE id = ?").bind(id).first();
+    const row = await env.DB.prepare(
+      "SELECT expires_at, CASE WHEN expires_at IS NULL OR expires_at > ? THEN code END AS code FROM snippets WHERE id = ?",
+    ).bind(Date.now(), id).first();
     if (!row) return error(404);
+    if (row.code === null) return error(410);
     headers.set("Content-Type", "text/plain; charset=utf-8");
     return new Response(row.code, { headers });
   }

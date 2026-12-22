@@ -14,8 +14,8 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; }
-button, input { font: inherit; }
-button, input, #output { outline-offset: 3px; }
+button, input, select { font: inherit; }
+button, input, select, #output { outline-offset: 3px; }
 :focus-visible { outline: 2px solid var(--accent); }
 
 main {
@@ -188,7 +188,7 @@ kbd {
 .system { color: var(--muted); }
 #stdin { gap: 9px; padding: 9px 12px; border-top: 1px solid var(--line); }
 #stdin label { color: var(--mint); }
-input {
+input, select {
   min-width: 0;
   flex: 1;
   padding: 8px 10px;
@@ -210,6 +210,8 @@ input {
   box-shadow: 0 12px 32px #0008;
 }
 .share-result label { font-weight: 650; }
+.share-options { display: flex; gap: 8px; margin-block: 8px; }
+#share-link { margin-top: 12px; }
 .share-result input { display: block; width: 100%; margin-block: 8px; font-family: var(--mono); }
 #share-feedback, #notice { color: var(--muted); font-size: 13px; }
 #notice:not(:empty) { margin-top: 10px; }

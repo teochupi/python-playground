@@ -38,8 +38,22 @@
           <button id="run" class="primary" type="button" title="Ctrl+Enter" aria-keyshortcuts="Control+Enter Meta+Enter" disabled><span class="play-icon" aria-hidden="true"></span>Run</button>
         </div>
         <div id="share-result" class="share-result" hidden>
-          <label for="share-url">Линк към кода</label>
-          <input id="share-url" readonly>
+          <form id="share-form">
+            <label for="share-expiration">Валидност на линка</label>
+            <div class="share-options">
+              <select id="share-expiration">
+                <option value="never">Без срок</option>
+                <option value="hour">1 час</option>
+                <option value="day">1 ден</option>
+                <option value="week">1 седмица</option>
+              </select>
+              <button id="create-share" type="submit">Създай линк</button>
+            </div>
+          </form>
+          <div id="share-link" hidden>
+            <label for="share-url">Линк към кода</label>
+            <input id="share-url" readonly>
+          </div>
           <p id="share-feedback" role="status"></p>
         </div>
       </header>
@@ -68,7 +82,7 @@
           </div>
           <form id="stdin" hidden>
             <label for="answer" aria-hidden="true">❯</label>
-            <input id="answer" aria-label="Вход за Python" placeholder="Въведи отговор…" autocomplete="off" spellcheck="false">
+            <input id="answer" aria-label="Вход за Python" placeholder="Въведи..." autocomplete="off" spellcheck="false">
             <button type="submit">Изпрати</button>
           </form>
           <footer class="panel-footer">

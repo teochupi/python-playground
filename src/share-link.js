@@ -8,10 +8,11 @@ const storedPrefix = "#s=";
 const shareApi = import.meta.env.VITE_SHARE_API ?? "http://127.0.0.1:8787";
 const encoder = new TextEncoder();
 
-export async function encodeShareHash(source) {
+export async function encodeShareHash(source, expiration) {
   const bytes = encoder.encode(source);
   if (bytes.length > maxSnippetBytes) return null;
-  const response = await fetch(shareApi + "/snippets", {
+  const query = new URLSearchParams({ expiration });
+  const response = await fetch(shareApi + "/snippets?" + query, {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=UTF-8" },
     body: bytes,
@@ -31,6 +32,7 @@ export async function decodeShareHash(hash, signal) {
     if (!snippetIdPattern.test(id)) throw new Error("Invalid link", { cause: 404 });
     const response = await fetch(shareApi + "/snippets/" + id, { signal });
     if (response.status === 404) throw new Error("Snippet not found", { cause: 404 });
+    if (response.status === 410) throw new Error("Snippet expired", { cause: 410 });
     if (!response.ok) throw new Error("Could not load snippet");
     const bytes = await response.arrayBuffer();
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);

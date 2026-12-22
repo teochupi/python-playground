@@ -25,6 +25,10 @@ const form = get("stdin");
 const answer = get("answer");
 const notice = get("notice");
 const shareResult = get("share-result");
+const shareForm = get("share-form");
+const shareExpiration = get("share-expiration");
+const createShare = get("create-share");
+const shareLink = get("share-link");
 const shareUrl = get("share-url");
 const shareButton = get("share");
 const shareFeedback = get("share-feedback");
@@ -40,6 +44,8 @@ let shareLoadController;
 function updateButtons() {
   run.disabled = !isolationReady || Boolean(activeWorker) || loadingShare;
   shareButton.disabled = loadingShare || sharing;
+  createShare.disabled = loadingShare || sharing;
+  shareExpiration.disabled = sharing;
 }
 
 function setStatus(label, state) {
@@ -92,9 +98,13 @@ async function loadSharedCode() {
   } catch (error) {
     if (storedShare) {
       code = "";
-      message = error.cause === 404
-        ? "Няма записан код за този линк."
-        : "Споделеният код не можа да се зареди. Презареди страницата, за да опиташ отново.";
+      if (error.cause === 410) {
+        message = "Срокът на този линк е изтекъл.";
+      } else if (error.cause === 404) {
+        message = "Няма записан код за този линк.";
+      } else {
+        message = "Споделеният код не можа да се зареди. Презареди страницата, за да опиташ отново.";
+      }
     } else {
       message = "Линкът към кода е невалиден. Зареден е примерният код.";
     }
@@ -114,22 +124,31 @@ async function loadSharedCode() {
 window.addEventListener("hashchange", loadSharedCode);
 loadSharedCode();
 
-shareButton.addEventListener("click", async () => {
-  notice.textContent = "";
-  if (!shareResult.hidden) {
-    showShare(false);
-    return;
-  }
+shareButton.addEventListener("click", () => {
+  const opening = shareResult.hidden;
+  showShare(opening);
+  if (opening) shareExpiration.focus();
+});
+
+shareExpiration.addEventListener("change", () => {
+  shareLink.hidden = true;
+  shareFeedback.textContent = "";
+});
+
+shareForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (sharing || loadingShare) return;
   const loadId = shareLoadId;
   sharing = true;
   updateButtons();
-  notice.textContent = "Записване на кода…";
+  shareLink.hidden = true;
+  shareFeedback.textContent = "Записване на кода…";
   let hash;
   try {
-    hash = await encodeShareHash(editor.state.doc.toString());
+    hash = await encodeShareHash(editor.state.doc.toString(), shareExpiration.value);
   } catch (error) {
     if (loadId === shareLoadId) {
-      notice.textContent = error.cause === 429
+      shareFeedback.textContent = error.cause === 429
         ? "Изчакай малко, преди да създадеш нов линк."
         : "Кодът не можа да се запише. Опитай отново.";
     }
@@ -140,15 +159,14 @@ shareButton.addEventListener("click", async () => {
   }
   if (loadId !== shareLoadId) return;
   if (hash === null) {
-    notice.textContent = "Кодът надхвърля лимита от 1 MiB за споделяне.";
+    shareFeedback.textContent = "Кодът надхвърля лимита от 1 MiB за споделяне.";
     return;
   }
-  notice.textContent = "";
   const url = new URL(location.href);
   url.hash = hash;
   shareUrl.value = url.href;
   shareFeedback.textContent = "";
-  showShare(true);
+  shareLink.hidden = false;
   const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
   const localMessage = isLocal
     ? " Адресът е локален. За споделяне използвай публикувания сайт."
